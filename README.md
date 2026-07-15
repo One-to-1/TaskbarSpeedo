@@ -1,2 +1,94 @@
 # TaskbarSpeedo
-Simple and lightweight taskbar widget to monito network speed
+
+A simple, lightweight taskbar network‑speed monitor for **Windows 11**.
+
+It lives in the notification area (system tray) and draws your live download/upload
+speed right there — with an optional floating readout bar you can place anywhere.
+
+- **Portable** — a single `TaskbarSpeedo.exe`, no installer, no admin rights.
+- **No runtime to install** — targets the .NET Framework 4.x that ships with Windows 11.
+- **Tiny footprint** — ~32 KB exe, ~10 MB RAM, ~0.2 % of one CPU core at idle.
+- **Customizable** — units, colors, fonts, update interval, adapter, autostart, and more.
+
+---
+
+## Display modes
+
+| Mode | What you get |
+|------|--------------|
+| **Combined** (default) | One tray icon: download on the top line, upload on the bottom. |
+| **Dual** | Two tray icons — one for download, one for upload (more readable). |
+| **Off** | No tray icon (use the floating bar instead). |
+| **Floating bar** | A frameless, always‑on‑top readout (`↓ 1.24 MB/s   ↑ 0.31 MB/s`). Drag it anywhere; position is remembered. Optional click‑through and lock. |
+
+Hover any tray icon for the full `↓ / ↑` tooltip. **Double‑click** a tray icon or
+**right‑click → Settings…** to configure everything.
+
+---
+
+## Getting it
+
+### Download
+Grab `TaskbarSpeedo.exe` and run it. That's the whole install. Put it wherever you like —
+it keeps its settings next to itself (see below), so it travels well on a USB stick.
+
+### Build from source
+No .NET SDK required — the build uses the Roslyn compiler from **Visual Studio Build Tools**
+against the .NET Framework that's already on Windows.
+
+```powershell
+pwsh -File build.ps1          # -> dist\TaskbarSpeedo.exe
+pwsh -File build.ps1 -Run     # build, then launch
+```
+
+Requirements:
+- Windows 10/11
+- Visual Studio 2019/2022 **Build Tools** (or full VS) with the C# compiler
+- .NET Framework 4.8 (built into Windows 11)
+
+---
+
+## Settings
+
+Configure via **right‑click → Settings…**, or edit the plain‑text `TaskbarSpeedo.ini`
+while the app is closed.
+
+**Where it's stored (portable‑first):**
+1. `TaskbarSpeedo.ini` **next to the exe** — used if that folder is writable (portable mode).
+2. `%AppData%\TaskbarSpeedo\TaskbarSpeedo.ini` — fallback when the exe folder is read‑only
+   (e.g. installed under `Program Files`).
+
+### Keys
+
+| Key | Values | Notes |
+|-----|--------|-------|
+| `Adapter` | `Auto` or a NIC name | `Auto` aggregates all active adapters |
+| `IntervalMs` | `250`–`10000` | sample period (ms) |
+| `Unit` | `Auto`, `KBps`, `MBps`, `Kbps`, `Mbps` | `Auto` = adaptive B/KB/MB per second |
+| `TrayMode` | `Combined`, `Dual`, `Off` | |
+| `TrayFont` | font family name | |
+| `TrayDownColor` / `TrayUpColor` / `TrayBackColor` | `#AARRGGBB` | back `#00000000` = transparent |
+| `ShowFloatingBar` | `True` / `False` | |
+| `FloatX` / `FloatY` | pixels | `-1` = auto‑place near the tray |
+| `BarFont` / `BarFontSize` | family / points | |
+| `BarDownColor` / `BarUpColor` / `BarBackColor` | `#AARRGGBB` | |
+| `BarOpacity` | `10`–`100` | percent |
+| `BarClickThrough` | `True` / `False` | let clicks pass through the bar |
+| `BarLocked` | `True` / `False` | disable dragging |
+| `StartWithWindows` | `True` / `False` | per‑user `HKCU\...\Run`, no admin |
+
+---
+
+## Notes
+
+- **Start with Windows** adds a per‑user entry under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` pointing at the current exe path —
+  no admin rights, and it moves with the exe if you re‑enable it from a new location.
+- **DPI:** the app is system‑DPI aware, so tray icons and the bar stay crisp on scaled
+  displays (e.g. 150 % / 200 %).
+- **Why a tray icon and not a “deskband”?** Windows 11 removed the old deskband API that
+  tools like NetSpeedMonitor used, so a rendered tray icon (plus the optional floating bar)
+  is the reliable, lightweight way to show speed on the taskbar.
+
+## License
+See [LICENSE](LICENSE).
