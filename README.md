@@ -16,10 +16,15 @@ speed right there — with an optional floating readout bar you can place anywhe
 
 | Mode | What you get |
 |------|--------------|
-| **Combined** (default) | One tray icon: download on the top line, upload on the bottom. |
-| **Dual** | Two tray icons — one for download, one for upload (more readable). |
+| **Glyph** (default) | One static ↓↑ arrows icon; the live speed shows in the hover tooltip. The most legible, native‑looking option. |
+| **Combined** | One tray icon with numbers: download (↓) on the top line, upload (↑) on the bottom. |
+| **Dual** | Two tray icons with numbers — one ↓ download, one ↑ upload. |
 | **Off** | No tray icon (use the floating bar instead). |
 | **Floating bar** | A frameless, always‑on‑top readout (`↓ 1.24 MB/s   ↑ 0.31 MB/s`). Drag it anywhere; position is remembered. Optional click‑through and lock. |
+
+> **Why Glyph is the default:** a tray icon is a fixed small square, so multi‑character
+> speed values can't be as large as the taskbar clock. Glyph mode keeps a crisp icon and
+> puts the exact speed in the tooltip; the **floating bar** gives large, always‑visible text.
 
 Hover any tray icon for the full `↓ / ↑` tooltip. **Double‑click** a tray icon or
 **right‑click → Settings…** to configure everything.
@@ -65,7 +70,7 @@ while the app is closed.
 | `Adapter` | `Auto` or a NIC name | `Auto` aggregates all active adapters |
 | `IntervalMs` | `250`–`10000` | sample period (ms) |
 | `Unit` | `Auto`, `KBps`, `MBps`, `Kbps`, `Mbps` | `Auto` = adaptive B/KB/MB per second |
-| `TrayMode` | `Combined`, `Dual`, `Off` | |
+| `TrayMode` | `Glyph`, `Combined`, `Dual`, `Off` | `Glyph` = static ↓↑ icon + speed on hover |
 | `TrayFont` | font family name | |
 | `TrayDownColor` / `TrayUpColor` / `TrayBackColor` | `#AARRGGBB` | back `#00000000` = transparent |
 | `ShowFloatingBar` | `True` / `False` | |
