@@ -15,10 +15,12 @@ namespace TaskbarSpeedo
         private readonly Timer _timer = new Timer();
         private ContextMenuStrip _menu;
 
+        private ManagedNotifyIcon _glyph;      // Glyph mode (static arrows + tooltip)
         private ManagedNotifyIcon _combined;   // Combined mode
         private ManagedNotifyIcon _iconDown;   // Dual mode
         private ManagedNotifyIcon _iconUp;     // Dual mode
         private TrayMode _builtMode = TrayMode.Off;
+        private string _glyphKey;              // cache so the static glyph is only redrawn on change
 
         private FloatingBar _bar;
         private int _iconSize;
@@ -91,6 +93,17 @@ namespace TaskbarSpeedo
         {
             string tip = "↓ " + SpeedFormatter.Full(d, _s.Unit) + "   ↑ " + SpeedFormatter.Full(u, _s.Unit);
 
+            if (_glyph != null)
+            {
+                // Static icon: only redraw when size or color actually changes; tooltip is live.
+                string key = _iconSize + ":" + _s.TrayDownColor.ToArgb() + ":" + _s.TrayBackColor.ToArgb();
+                if (key != _glyphKey)
+                {
+                    _glyph.SetImage(IconRenderer.RenderGlyph(_iconSize, _s.TrayDownColor, _s.TrayBackColor));
+                    _glyphKey = key;
+                }
+                _glyph.Text = tip;
+            }
             if (_combined != null)
             {
                 var bmp = IconRenderer.RenderCombined(
@@ -103,14 +116,14 @@ namespace TaskbarSpeedo
             }
             if (_iconDown != null)
             {
-                _iconDown.SetImage(IconRenderer.RenderSingle(
-                    _iconSize, SpeedFormatter.Short(d, _s.Unit), _s.TrayDownColor, _s.TrayBackColor, _s.TrayFont));
+                _iconDown.SetImage(IconRenderer.RenderDirectional(
+                    _iconSize, true, SpeedFormatter.Short(d, _s.Unit), _s.TrayDownColor, _s.TrayBackColor, _s.TrayFont));
                 _iconDown.Text = tip;
             }
             if (_iconUp != null)
             {
-                _iconUp.SetImage(IconRenderer.RenderSingle(
-                    _iconSize, SpeedFormatter.Short(u, _s.Unit), _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont));
+                _iconUp.SetImage(IconRenderer.RenderDirectional(
+                    _iconSize, false, SpeedFormatter.Short(u, _s.Unit), _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont));
                 _iconUp.Text = tip;
             }
         }
@@ -167,9 +180,15 @@ namespace TaskbarSpeedo
 
             DisposeTrayIcons();
             _builtMode = _s.TrayMode;
+            _glyphKey = null;
 
             switch (_s.TrayMode)
             {
+                case TrayMode.Glyph:
+                    _glyph = new ManagedNotifyIcon(_menu);
+                    _glyph.Raw.DoubleClick += (o, e) => OpenSettings();
+                    _glyph.Visible = true;
+                    break;
                 case TrayMode.Combined:
                     _combined = new ManagedNotifyIcon(_menu);
                     _combined.Raw.DoubleClick += (o, e) => OpenSettings();
@@ -195,6 +214,7 @@ namespace TaskbarSpeedo
         {
             switch (_s.TrayMode)
             {
+                case TrayMode.Glyph: return _glyph != null;
                 case TrayMode.Combined: return _combined != null;
                 case TrayMode.Dual: return _iconDown != null && _iconUp != null;
                 default: return true;
@@ -253,6 +273,7 @@ namespace TaskbarSpeedo
 
         private void DisposeTrayIcons()
         {
+            _glyph?.Dispose(); _glyph = null;
             _combined?.Dispose(); _combined = null;
             _iconDown?.Dispose(); _iconDown = null;
             _iconUp?.Dispose(); _iconUp = null;

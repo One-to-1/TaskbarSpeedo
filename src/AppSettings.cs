@@ -11,8 +11,9 @@ namespace TaskbarSpeedo
     public enum TrayMode
     {
         Off,        // no tray icon
+        Glyph,      // one static up/down arrows icon; live speed shown on hover (most legible)
         Combined,   // one icon: download on top line, upload on bottom line
-        Dual        // two icons: one download, one upload (more readable)
+        Dual        // two icons: one download, one upload
     }
 
     /// <summary>
@@ -31,7 +32,7 @@ namespace TaskbarSpeedo
         public bool AutoTheme = true;
 
         // --- Tray ---
-        public TrayMode TrayMode = TrayMode.Combined;
+        public TrayMode TrayMode = TrayMode.Glyph;
         public string TrayFont = "Segoe UI";
         public Color TrayDownColor = Color.White;      // overwritten by ApplyTheme when AutoTheme
         public Color TrayUpColor = Color.White;
