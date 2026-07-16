@@ -41,6 +41,9 @@ namespace TaskbarSpeedo
         // Speed graph history (fed only while the graph is enabled).
         private readonly SpeedHistory _history = new SpeedHistory(16);
 
+        // Click-triggered flyout that shows the speed graph next to the tray icon.
+        private TrayPopup _popup;
+
         private ToolStripMenuItem _miShowBar, _miAutostart;
 
         public TrayAppContext()
@@ -98,6 +101,7 @@ namespace TaskbarSpeedo
         {
             if (!_timer.Enabled) return;
             _timer.Stop();
+            HidePopup();
             Native.TrimWorkingSet(); // going idle — a good moment to release pages
         }
 
@@ -106,6 +110,33 @@ namespace TaskbarSpeedo
         {
             _lastTrayActivity = DateTime.UtcNow;
             StartSampling();
+        }
+
+        // ------------------------------------------------------------------ graph flyout
+
+        // Left-clicking the tray icon toggles the "network monitor" flyout open/closed.
+        private void TogglePopup()
+        {
+            if (_popup != null && _popup.Visible) { _popup.Hide(); return; }
+
+            // If the click just closed the flyout (it deactivated on mouse-down a moment ago),
+            // don't immediately reopen it — that's the same gesture toggling it shut.
+            if (_popup != null && (DateTime.UtcNow - _popup.LastHiddenUtc).TotalMilliseconds < 250) return;
+
+            StartSampling();
+            if (_popup == null || _popup.IsDisposed) _popup = new TrayPopup(_s, _history);
+            _popup.UpdateData(_mon.DownBps, _mon.UpBps);
+            _popup.ShowAt(Cursor.Position);
+        }
+
+        private void HidePopup()
+        {
+            if (_popup != null && !_popup.IsDisposed && _popup.Visible) _popup.Hide();
+        }
+
+        private void UpdatePopup(double d, double u)
+        {
+            if (_popup != null && !_popup.IsDisposed && _popup.Visible) _popup.UpdateData(d, u);
         }
 
         private void OnBarHoverStart() { _barHovered = true; StartSampling(); }
@@ -140,8 +171,9 @@ namespace TaskbarSpeedo
             double d = _mon.DownBps, u = _mon.UpBps;
 
             _iconSize = ComputeIconSize();   // cheap; tracks live DPI/scale changes
-            UpdateTray(d, u);
             if (_s.ShowGraph) _history.Add(d, u);
+            UpdateTray(d, u);
+            UpdatePopup(d, u);
             _bar?.UpdateSpeeds(d, u);
 
             // Keep idle RAM low: trim roughly once a minute.
@@ -152,8 +184,10 @@ namespace TaskbarSpeedo
             }
 
             // Hover-activated mode: once the cursor has left the tray/bar and the keep-alive
-            // window elapses, stop sampling entirely so an idle tray costs nothing.
-            if (!EffectiveAlwaysActive && !_barHovered && !_settingsOpen &&
+            // window elapses, stop sampling entirely so an idle tray costs nothing. Keep going
+            // while the graph flyout is open.
+            bool popupOpen = _popup != null && !_popup.IsDisposed && _popup.Visible;
+            if (!EffectiveAlwaysActive && !_barHovered && !_settingsOpen && !popupOpen &&
                 (DateTime.UtcNow - _lastTrayActivity).TotalMilliseconds > HoverKeepAliveMs)
             {
                 StopSampling();
@@ -222,6 +256,7 @@ namespace TaskbarSpeedo
         private void BuildMenu()
         {
             _menu = new ContextMenuStrip();
+            _menu.Opening += (o, e) => HidePopup();   // don't overlap the popup with the menu
 
             var settings = new ToolStripMenuItem("Settings…");
             settings.Click += (o, e) => OpenSettings();
@@ -303,11 +338,13 @@ namespace TaskbarSpeedo
             UpdateTray(_mon.DownBps, _mon.UpBps);
         }
 
-        // Any pointer movement or press over a tray icon wakes sampling (hover-activated mode).
+        // Any pointer movement or press over a tray icon wakes sampling (hover-activated mode);
+        // a left-click toggles the graph flyout when the graph is enabled.
         private void HookHover(ManagedNotifyIcon icon)
         {
             icon.Raw.MouseMove += (o, e) => WakeForHover();
             icon.Raw.MouseDown += (o, e) => WakeForHover();
+            icon.Raw.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left && _s.ShowGraph) TogglePopup(); };
         }
 
         private bool HasIconsForMode()
@@ -353,6 +390,7 @@ namespace TaskbarSpeedo
         private void OpenSettings()
         {
             _settingsOpen = true;
+            HidePopup();
             StartSampling();   // keep a live preview updating while the dialog is open
             try
             {
@@ -375,7 +413,7 @@ namespace TaskbarSpeedo
             _timer.Interval = _baseInterval;
             _iconSize = ComputeIconSize();
             ResizeHistory();
-            if (!_s.ShowGraph) _history.Clear();
+            if (!_s.ShowGraph) { _history.Clear(); HidePopup(); }
 
             BuildTrayIcons();
             if (_bar != null && !_bar.IsDisposed) _bar.ApplySettings();
@@ -405,6 +443,7 @@ namespace TaskbarSpeedo
             _timer.Dispose();
             DisposeTrayIcons();
             if (_bar != null) { _bar.Close(); _bar.Dispose(); _bar = null; }
+            if (_popup != null) { _popup.Close(); _popup.Dispose(); _popup = null; }
             _menu?.Dispose();
             ExitThread();
         }

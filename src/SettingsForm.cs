@@ -113,7 +113,7 @@ namespace TaskbarSpeedo
             Row("Show speed graph", _showGraph);
             _graphSeconds = Spin(3, 120, _s.GraphSeconds, 1);
             Row("Graph window (s)", _graphSeconds);
-            Hint("Adds a sparkline of the last few seconds under the bar text: download as a filled area, upload as a line.");
+            Hint("Left-click the tray icon to open a graph flyout of the last few seconds (download filled, upload line). It's also drawn in the floating bar when the bar is shown.");
 
             // --- buttons ---
             var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true, Padding = new Padding(S(10), S(4), S(10), S(4)), Margin = new Padding(S(4), 0, 0, 0), MinimumSize = new Size(S(84), S(30)) };
