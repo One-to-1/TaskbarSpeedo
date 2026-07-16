@@ -31,6 +31,12 @@ namespace TaskbarSpeedo
         // theme — neutral, native-looking, no custom colors. Set false once the user picks a color.
         public bool AutoTheme = true;
 
+        // Power: when false (default), sampling only runs while a tray icon or the floating bar
+        // is hovered — the timer is stopped otherwise, so an idle tray costs ~nothing. When true,
+        // sampling runs continuously. Showing the floating bar forces continuous sampling too,
+        // since the bar is an always-visible readout.
+        public bool AlwaysActive = false;
+
         // --- Tray ---
         public TrayMode TrayMode = TrayMode.Glyph;
         public string TrayFont = "Segoe UI";
@@ -50,6 +56,10 @@ namespace TaskbarSpeedo
         public int BarOpacity = 90;            // percent
         public bool BarClickThrough = false;   // let clicks pass to windows underneath
         public bool BarLocked = false;         // disable dragging
+
+        // Speed graph, drawn in the floating bar. Off by default (costs nothing when off).
+        public bool ShowGraph = false;
+        public int GraphSeconds = 10;          // width of the history window shown in the graph
 
         // --- General ---
         public bool StartWithWindows = false;
@@ -165,6 +175,7 @@ namespace TaskbarSpeedo
             sb.AppendLine("IntervalMs=" + IntervalMs.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("Unit=" + Unit);
             sb.AppendLine("AutoTheme=" + AutoTheme);
+            sb.AppendLine("AlwaysActive=" + AlwaysActive);
             sb.AppendLine("TrayMode=" + TrayMode);
             sb.AppendLine("TrayFont=" + TrayFont);
             sb.AppendLine("TrayDownColor=" + Hex(TrayDownColor));
@@ -181,6 +192,8 @@ namespace TaskbarSpeedo
             sb.AppendLine("BarOpacity=" + BarOpacity.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("BarClickThrough=" + BarClickThrough);
             sb.AppendLine("BarLocked=" + BarLocked);
+            sb.AppendLine("ShowGraph=" + ShowGraph);
+            sb.AppendLine("GraphSeconds=" + GraphSeconds.ToString(CultureInfo.InvariantCulture));
             sb.AppendLine("StartWithWindows=" + StartWithWindows);
             return sb.ToString();
         }
@@ -207,6 +220,7 @@ namespace TaskbarSpeedo
                 case "IntervalMs": IntervalMs = ClampInterval(ParseInt(val, 1000)); break;
                 case "Unit": Unit = ParseEnum(val, SpeedUnit.Auto); break;
                 case "AutoTheme": AutoTheme = ParseBool(val); break;
+                case "AlwaysActive": AlwaysActive = ParseBool(val); break;
                 case "TrayMode": TrayMode = ParseEnum(val, TrayMode.Combined); break;
                 case "TrayFont": TrayFont = val; break;
                 case "TrayDownColor": TrayDownColor = ParseColor(val, TrayDownColor); break;
@@ -223,11 +237,14 @@ namespace TaskbarSpeedo
                 case "BarOpacity": BarOpacity = Clamp(ParseInt(val, 85), 10, 100); break;
                 case "BarClickThrough": BarClickThrough = ParseBool(val); break;
                 case "BarLocked": BarLocked = ParseBool(val); break;
+                case "ShowGraph": ShowGraph = ParseBool(val); break;
+                case "GraphSeconds": GraphSeconds = ClampGraphSeconds(ParseInt(val, 10)); break;
                 case "StartWithWindows": StartWithWindows = ParseBool(val); break;
             }
         }
 
         public static int ClampInterval(int ms) => Clamp(ms, 250, 10000);
+        public static int ClampGraphSeconds(int s) => Clamp(s, 3, 120);
         private static int Clamp(int v, int lo, int hi) => v < lo ? lo : (v > hi ? hi : v);
 
         private static int ParseInt(string s, int def) =>

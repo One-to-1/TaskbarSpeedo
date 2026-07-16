@@ -7,8 +7,8 @@ speed right there — with an optional floating readout bar you can place anywhe
 
 - **Portable** — a single `TaskbarSpeedo.exe`, no installer, no admin rights.
 - **No runtime to install** — targets the .NET Framework 4.x that ships with Windows 11.
-- **Tiny footprint** — ~32 KB exe, ~10 MB RAM, ~0.2 % of one CPU core at idle.
-- **Customizable** — units, colors, fonts, update interval, adapter, autostart, and more.
+- **Tiny footprint** — ~44 KB exe, ~10 MB RAM. By default it only samples while you hover it, so an idle tray costs almost no CPU.
+- **Customizable** — units, colors, fonts, update interval, adapter, autostart, optional speed graph, and more.
 
 ---
 
@@ -20,7 +20,7 @@ speed right there — with an optional floating readout bar you can place anywhe
 | **Combined** | One tray icon with numbers: download (↓) on the top line, upload (↑) on the bottom. |
 | **Dual** | Two tray icons with numbers — one ↓ download, one ↑ upload. |
 | **Off** | No tray icon (use the floating bar instead). |
-| **Floating bar** | A frameless, always‑on‑top readout (`↓ 1.24 MB/s   ↑ 0.31 MB/s`). Drag it anywhere; position is remembered. Optional click‑through and lock. |
+| **Floating bar** | A frameless, always‑on‑top readout (`↓ 1.24 MB/s   ↑ 0.31 MB/s`). Drag it anywhere; position is remembered. Optional click‑through, lock, and a **speed graph**. |
 
 > **Why Glyph is the default:** a tray icon is a fixed small square, so multi‑character
 > speed values can't be as large as the taskbar clock. Glyph mode keeps a crisp icon and
@@ -28,6 +28,23 @@ speed right there — with an optional floating readout bar you can place anywhe
 
 Hover any tray icon for the full `↓ / ↑` tooltip. **Double‑click** a tray icon or
 **right‑click → Settings…** to configure everything.
+
+### Power use — hover to activate
+
+By default the widget is **idle until you look at it**: the sampling timer is stopped, so a
+tray‑only setup uses almost no CPU. Moving the mouse over a tray icon wakes it, it shows the
+live speed while you're there (plus a few seconds after), then it sleeps again.
+
+- Turn on **Always active** (Settings → General) to keep it sampling continuously — handy for
+  the Combined/Dual tray numbers.
+- Showing the **floating bar** forces continuous sampling automatically, since the bar is an
+  always‑visible readout.
+
+### Speed graph
+
+Enable **Show speed graph** (Settings → Floating bar) to draw a sparkline of the last few
+seconds beneath the bar text — download as a filled area, upload as a line, auto‑scaled to the
+peak. The window length is set by **Graph window (s)** (default 10). Off by default.
 
 ---
 
@@ -70,6 +87,7 @@ while the app is closed.
 | `Adapter` | `Auto` or a NIC name | `Auto` aggregates all active adapters |
 | `IntervalMs` | `250`–`10000` | sample period (ms) |
 | `Unit` | `Auto`, `KBps`, `MBps`, `Kbps`, `Mbps` | `Auto` = adaptive B/KB/MB per second |
+| `AlwaysActive` | `True` / `False` | `False` = sample only while hovered (power‑saving default) |
 | `TrayMode` | `Glyph`, `Combined`, `Dual`, `Off` | `Glyph` = static ↓↑ icon + speed on hover |
 | `TrayFont` | font family name | |
 | `TrayDownColor` / `TrayUpColor` / `TrayBackColor` | `#AARRGGBB` | back `#00000000` = transparent |
@@ -80,6 +98,8 @@ while the app is closed.
 | `BarOpacity` | `10`–`100` | percent |
 | `BarClickThrough` | `True` / `False` | let clicks pass through the bar |
 | `BarLocked` | `True` / `False` | disable dragging |
+| `ShowGraph` | `True` / `False` | draw a speed sparkline in the floating bar |
+| `GraphSeconds` | `3`–`120` | width of the graph's history window (seconds) |
 | `StartWithWindows` | `True` / `False` | per‑user `HKCU\...\Run`, no admin |
 
 ---

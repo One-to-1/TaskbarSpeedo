@@ -26,6 +26,21 @@ namespace TaskbarSpeedo
         private int _iconSize;
         private int _trimTicks;
 
+        // Power: when not "always active", sampling only runs while the tray icon or bar is
+        // hovered; the timer is stopped otherwise. Showing the floating bar forces it always on.
+        private bool _alwaysActive;
+        private int _baseInterval;
+        private bool _barHovered;
+        private bool _settingsOpen;
+        private DateTime _lastTrayActivity;   // last tray hover movement (keep-alive anchor)
+        private const int HoverKeepAliveMs = 4000;
+
+        // Render caches so an unchanged tray icon isn't re-rendered/swapped every tick.
+        private string _combinedSig, _downSig, _upSig, _lastTip;
+
+        // Speed graph history (fed only while the graph is enabled).
+        private readonly SpeedHistory _history = new SpeedHistory(16);
+
         private ToolStripMenuItem _miShowBar, _miAutostart;
 
         public TrayAppContext()
@@ -33,14 +48,22 @@ namespace TaskbarSpeedo
             _s = AppSettings.Load();
             _mon.Adapter = _s.Adapter;
             _iconSize = ComputeIconSize();
+            _alwaysActive = _s.AlwaysActive;
+            _baseInterval = AppSettings.ClampInterval(_s.IntervalMs);
+            ResizeHistory();
+
+            // Configure and prime the timer/monitor before building UI, so BuildBar may start
+            // sampling straight away with the right interval and handler in place.
+            _timer.Interval = _baseInterval;
+            _timer.Tick += OnTick;
+            _mon.Reset();
+            _mon.Sample();   // prime baseline so the first real sample is clean
 
             BuildMenu();
             BuildTrayIcons();
             BuildBar();
 
-            _timer.Interval = _s.IntervalMs;
-            _timer.Tick += OnTick;
-            _timer.Start();
+            if (EffectiveAlwaysActive) StartSampling();
 
             // Re-derive colors live when the user switches Windows light/dark theme.
             SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -48,6 +71,45 @@ namespace TaskbarSpeedo
             // Trim the working set shortly after the UI settles, when startup pages are cold.
             Native.TrimWorkingSet();
         }
+
+        // The bar is an always-visible readout, so showing it forces continuous sampling
+        // regardless of the AlwaysActive preference.
+        private bool EffectiveAlwaysActive =>
+            _alwaysActive || (_bar != null && !_bar.IsDisposed && _bar.Visible);
+
+        private void ResizeHistory()
+        {
+            // One sample per interval across the graph window, plus a little headroom.
+            int cap = (int)Math.Ceiling(_s.GraphSeconds * 1000.0 / Math.Max(1, _baseInterval)) + 2;
+            if (cap != _history.Capacity) _history.Resize(cap);
+        }
+
+        // ------------------------------------------------------------------ sampling power state
+
+        private void StartSampling()
+        {
+            if (_timer.Enabled) return;
+            _mon.Reset();
+            _mon.Sample();          // re-prime baseline at the wake moment
+            _timer.Start();
+        }
+
+        private void StopSampling()
+        {
+            if (!_timer.Enabled) return;
+            _timer.Stop();
+            Native.TrimWorkingSet(); // going idle — a good moment to release pages
+        }
+
+        // Called when a tray icon is hovered/clicked: wake and refresh the keep-alive window.
+        private void WakeForHover()
+        {
+            _lastTrayActivity = DateTime.UtcNow;
+            StartSampling();
+        }
+
+        private void OnBarHoverStart() { _barHovered = true; StartSampling(); }
+        private void OnBarHoverEnd() { _barHovered = false; _lastTrayActivity = DateTime.UtcNow; }
 
         private void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
         {
@@ -79,6 +141,7 @@ namespace TaskbarSpeedo
 
             _iconSize = ComputeIconSize();   // cheap; tracks live DPI/scale changes
             UpdateTray(d, u);
+            if (_s.ShowGraph) _history.Add(d, u);
             _bar?.UpdateSpeeds(d, u);
 
             // Keep idle RAM low: trim roughly once a minute.
@@ -87,11 +150,20 @@ namespace TaskbarSpeedo
                 _trimTicks = 0;
                 Native.TrimWorkingSet();
             }
+
+            // Hover-activated mode: once the cursor has left the tray/bar and the keep-alive
+            // window elapses, stop sampling entirely so an idle tray costs nothing.
+            if (!EffectiveAlwaysActive && !_barHovered && !_settingsOpen &&
+                (DateTime.UtcNow - _lastTrayActivity).TotalMilliseconds > HoverKeepAliveMs)
+            {
+                StopSampling();
+            }
         }
 
         private void UpdateTray(double d, double u)
         {
             string tip = "↓ " + SpeedFormatter.Full(d, _s.Unit) + "   ↑ " + SpeedFormatter.Full(u, _s.Unit);
+            bool tipChanged = tip != _lastTip;
 
             if (_glyph != null)
             {
@@ -102,30 +174,47 @@ namespace TaskbarSpeedo
                     _glyph.SetImage(IconRenderer.RenderGlyph(_iconSize, _s.TrayDownColor, _s.TrayBackColor));
                     _glyphKey = key;
                 }
-                _glyph.Text = tip;
+                if (tipChanged) _glyph.Text = tip;
             }
             if (_combined != null)
             {
-                var bmp = IconRenderer.RenderCombined(
-                    _iconSize,
-                    SpeedFormatter.Short(d, _s.Unit),
-                    SpeedFormatter.Short(u, _s.Unit),
-                    _s.TrayDownColor, _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont);
-                _combined.SetImage(bmp);
-                _combined.Text = tip;
+                string ds = SpeedFormatter.Short(d, _s.Unit), us = SpeedFormatter.Short(u, _s.Unit);
+                string sig = _iconSize + "|" + ds + "|" + us + "|" + _s.TrayDownColor.ToArgb() + "|" +
+                             _s.TrayUpColor.ToArgb() + "|" + _s.TrayBackColor.ToArgb() + "|" + _s.TrayFont;
+                if (sig != _combinedSig)
+                {
+                    _combined.SetImage(IconRenderer.RenderCombined(
+                        _iconSize, ds, us, _s.TrayDownColor, _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont));
+                    _combinedSig = sig;
+                }
+                if (tipChanged) _combined.Text = tip;
             }
             if (_iconDown != null)
             {
-                _iconDown.SetImage(IconRenderer.RenderDirectional(
-                    _iconSize, true, SpeedFormatter.Short(d, _s.Unit), _s.TrayDownColor, _s.TrayBackColor, _s.TrayFont));
-                _iconDown.Text = tip;
+                string ds = SpeedFormatter.Short(d, _s.Unit);
+                string sig = _iconSize + "|" + ds + "|" + _s.TrayDownColor.ToArgb() + "|" + _s.TrayBackColor.ToArgb() + "|" + _s.TrayFont;
+                if (sig != _downSig)
+                {
+                    _iconDown.SetImage(IconRenderer.RenderDirectional(
+                        _iconSize, true, ds, _s.TrayDownColor, _s.TrayBackColor, _s.TrayFont));
+                    _downSig = sig;
+                }
+                if (tipChanged) _iconDown.Text = tip;
             }
             if (_iconUp != null)
             {
-                _iconUp.SetImage(IconRenderer.RenderDirectional(
-                    _iconSize, false, SpeedFormatter.Short(u, _s.Unit), _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont));
-                _iconUp.Text = tip;
+                string us = SpeedFormatter.Short(u, _s.Unit);
+                string sig = _iconSize + "|" + us + "|" + _s.TrayUpColor.ToArgb() + "|" + _s.TrayBackColor.ToArgb() + "|" + _s.TrayFont;
+                if (sig != _upSig)
+                {
+                    _iconUp.SetImage(IconRenderer.RenderDirectional(
+                        _iconSize, false, us, _s.TrayUpColor, _s.TrayBackColor, _s.TrayFont));
+                    _upSig = sig;
+                }
+                if (tipChanged) _iconUp.Text = tip;
             }
+
+            _lastTip = tip;
         }
 
         // ------------------------------------------------------------------ build
@@ -180,18 +269,20 @@ namespace TaskbarSpeedo
 
             DisposeTrayIcons();
             _builtMode = _s.TrayMode;
-            _glyphKey = null;
+            _glyphKey = _combinedSig = _downSig = _upSig = null;
 
             switch (_s.TrayMode)
             {
                 case TrayMode.Glyph:
                     _glyph = new ManagedNotifyIcon(_menu);
                     _glyph.Raw.DoubleClick += (o, e) => OpenSettings();
+                    HookHover(_glyph);
                     _glyph.Visible = true;
                     break;
                 case TrayMode.Combined:
                     _combined = new ManagedNotifyIcon(_menu);
                     _combined.Raw.DoubleClick += (o, e) => OpenSettings();
+                    HookHover(_combined);
                     _combined.Visible = true;
                     break;
                 case TrayMode.Dual:
@@ -199,6 +290,8 @@ namespace TaskbarSpeedo
                     _iconUp = new ManagedNotifyIcon(_menu);
                     _iconDown.Raw.DoubleClick += (o, e) => OpenSettings();
                     _iconUp.Raw.DoubleClick += (o, e) => OpenSettings();
+                    HookHover(_iconDown);
+                    HookHover(_iconUp);
                     _iconDown.Visible = true;
                     _iconUp.Visible = true;
                     break;
@@ -208,6 +301,13 @@ namespace TaskbarSpeedo
             }
             // Paint immediately so icons aren't blank until the first tick.
             UpdateTray(_mon.DownBps, _mon.UpBps);
+        }
+
+        // Any pointer movement or press over a tray icon wakes sampling (hover-activated mode).
+        private void HookHover(ManagedNotifyIcon icon)
+        {
+            icon.Raw.MouseMove += (o, e) => WakeForHover();
+            icon.Raw.MouseDown += (o, e) => WakeForHover();
         }
 
         private bool HasIconsForMode()
@@ -227,7 +327,7 @@ namespace TaskbarSpeedo
             {
                 if (_bar == null || _bar.IsDisposed)
                 {
-                    _bar = new FloatingBar(_s, () => _s.Save(), _menu);
+                    _bar = new FloatingBar(_s, () => _s.Save(), _menu, _history, OnBarHoverStart, OnBarHoverEnd);
                     _bar.UpdateSpeeds(_mon.DownBps, _mon.UpBps);
                     _bar.Show();
                 }
@@ -236,6 +336,8 @@ namespace TaskbarSpeedo
                     _bar.ApplySettings();
                     _bar.Visible = true;
                 }
+                // The bar is an always-visible readout, so it must keep sampling continuously.
+                StartSampling();
             }
             else if (_bar != null)
             {
@@ -250,20 +352,37 @@ namespace TaskbarSpeedo
 
         private void OpenSettings()
         {
-            using (var dlg = new SettingsForm(_s, ApplyChanges))
-                dlg.ShowDialog();
+            _settingsOpen = true;
+            StartSampling();   // keep a live preview updating while the dialog is open
+            try
+            {
+                using (var dlg = new SettingsForm(_s, ApplyChanges))
+                    dlg.ShowDialog();
+            }
+            finally
+            {
+                _settingsOpen = false;
+                _lastTrayActivity = DateTime.UtcNow;   // let it sleep after the usual keep-alive
+            }
         }
 
         private void ApplyChanges()
         {
             _mon.Adapter = _s.Adapter;
             _mon.Reset();
-            _timer.Interval = AppSettings.ClampInterval(_s.IntervalMs);
+            _alwaysActive = _s.AlwaysActive;
+            _baseInterval = AppSettings.ClampInterval(_s.IntervalMs);
+            _timer.Interval = _baseInterval;
             _iconSize = ComputeIconSize();
+            ResizeHistory();
+            if (!_s.ShowGraph) _history.Clear();
 
             BuildTrayIcons();
             if (_bar != null && !_bar.IsDisposed) _bar.ApplySettings();
             BuildBar();
+
+            // Apply the current power preference immediately.
+            if (EffectiveAlwaysActive) StartSampling();
 
             if (_miAutostart != null) _miAutostart.Checked = Autostart.IsEnabled();
             UpdateTray(_mon.DownBps, _mon.UpBps);
