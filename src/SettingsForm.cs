@@ -19,8 +19,8 @@ namespace TaskbarSpeedo
         private int S(float v) => (int)Math.Round(v * _sc);
 
         private ComboBox _adapter, _unit, _trayMode, _trayFont, _barFont;
-        private NumericUpDown _interval, _barSize, _opacity;
-        private CheckBox _showBar, _clickThrough, _locked, _autostart, _autoTheme;
+        private NumericUpDown _interval, _barSize, _opacity, _graphSeconds;
+        private CheckBox _showBar, _clickThrough, _locked, _autostart, _autoTheme, _alwaysActive, _showGraph;
         private Button _trayDown, _trayUp, _barDown, _barUp, _barBack;
         private readonly List<Button> _colorButtons = new List<Button>();
 
@@ -67,6 +67,9 @@ namespace TaskbarSpeedo
             Row("Units", _unit);
             _autostart = Check(Autostart.IsEnabled());
             Row("Start with Windows", _autostart);
+            _alwaysActive = Check(_s.AlwaysActive);
+            Row("Always active", _alwaysActive);
+            Hint("Off (default): updates only while you hover a tray icon — an idle tray uses almost no CPU. On: keeps updating continuously. (The floating bar always updates while it's shown.)");
 
             // --- Tray icon ---
             Section("Tray icon");
@@ -106,6 +109,11 @@ namespace TaskbarSpeedo
             Row("Click-through", _clickThrough);
             _locked = Check(_s.BarLocked);
             Row("Lock position", _locked);
+            _showGraph = Check(_s.ShowGraph);
+            Row("Show speed graph", _showGraph);
+            _graphSeconds = Spin(3, 120, _s.GraphSeconds, 1);
+            Row("Graph window (s)", _graphSeconds);
+            Hint("Adds a sparkline of the last few seconds under the bar text: download as a filled area, upload as a line.");
 
             // --- buttons ---
             var ok = new Button { Text = "OK", DialogResult = DialogResult.OK, AutoSize = true, Padding = new Padding(S(10), S(4), S(10), S(4)), Margin = new Padding(S(4), 0, 0, 0), MinimumSize = new Size(S(84), S(30)) };
@@ -157,7 +165,10 @@ namespace TaskbarSpeedo
             _s.BarOpacity = (int)_opacity.Value;
             _s.BarClickThrough = _clickThrough.Checked;
             _s.BarLocked = _locked.Checked;
+            _s.ShowGraph = _showGraph.Checked;
+            _s.GraphSeconds = AppSettings.ClampGraphSeconds((int)_graphSeconds.Value);
             _s.StartWithWindows = _autostart.Checked;
+            _s.AlwaysActive = _alwaysActive.Checked;
 
             _s.AutoTheme = _autoTheme.Checked;
             if (_s.AutoTheme)
