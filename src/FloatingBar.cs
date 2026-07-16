@@ -164,59 +164,9 @@ namespace TaskbarSpeedo
             {
                 int gp = Native.Scale(4, _dpi);
                 var r = new Rectangle(gp, textAreaH, Width - 2 * gp, GraphH() - gp);
-                DrawGraph(g, r);
+                GraphRenderer.Draw(g, r, _history, _s.BarDownColor, _s.BarUpColor, _dpi, ref _gd, ref _gu);
             }
         }
-
-        // Sparkline: download as a filled area, upload as a line, auto-scaled to the window peak.
-        private void DrawGraph(Graphics g, Rectangle r)
-        {
-            if (r.Width < 4 || r.Height < 4) return;
-
-            using (var axis = new Pen(Color.FromArgb(45, _s.BarDownColor)))
-                g.DrawLine(axis, r.Left, r.Bottom, r.Right, r.Bottom);
-
-            int cap = _history.Capacity;
-            if (_gd == null || _gd.Length < cap) { _gd = new double[cap]; _gu = new double[cap]; }
-            int n = _history.Snapshot(_gd, _gu);
-            if (n < 2) return;
-
-            double max = 1;
-            for (int i = 0; i < n; i++)
-            {
-                if (_gd[i] > max) max = _gd[i];
-                if (_gu[i] > max) max = _gu[i];
-            }
-
-            var prev = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            float pw = Math.Max(1f, Native.Scale(1, _dpi));
-
-            var dpts = new PointF[n];
-            var upts = new PointF[n];
-            for (int i = 0; i < n; i++)
-            {
-                float x = r.Left + (r.Width - 1f) * i / (n - 1);
-                dpts[i] = new PointF(x, Y(r, _gd[i], max));
-                upts[i] = new PointF(x, Y(r, _gu[i], max));
-            }
-
-            var poly = new PointF[n + 2];
-            poly[0] = new PointF(dpts[0].X, r.Bottom);
-            for (int i = 0; i < n; i++) poly[i + 1] = dpts[i];
-            poly[n + 1] = new PointF(dpts[n - 1].X, r.Bottom);
-            using (var fill = new SolidBrush(Color.FromArgb(70, _s.BarDownColor)))
-                g.FillPolygon(fill, poly);
-            using (var line = new Pen(_s.BarDownColor, pw))
-                g.DrawLines(line, dpts);
-            using (var line = new Pen(_s.BarUpColor, pw))
-                g.DrawLines(line, upts);
-
-            g.SmoothingMode = prev;
-        }
-
-        private static float Y(Rectangle r, double v, double max) =>
-            r.Bottom - (float)(v / max) * (r.Height - 1);
 
         // --- hover: lets the app wake sampling while the cursor is over the bar ---
         protected override void OnMouseEnter(EventArgs e)

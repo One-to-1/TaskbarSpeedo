@@ -42,9 +42,11 @@ live speed while you're there (plus a few seconds after), then it sleeps again.
 
 ### Speed graph
 
-Enable **Show speed graph** (Settings → Floating bar) to draw a sparkline of the last few
-seconds beneath the bar text — download as a filled area, upload as a line, auto‑scaled to the
-peak. The window length is set by **Graph window (s)** (default 10). Off by default.
+Enable **Show speed graph** (Settings → Floating bar) and then **left‑click the tray icon** to
+open a small "network monitor" flyout: the current speed on top with a sparkline of the last few
+seconds beneath — download as a filled area, upload as a line, auto‑scaled to the peak. Click
+away to close it. The same graph is also drawn in the floating bar when the bar is shown. The
+window length is set by **Graph window (s)** (default 10). Off by default.
 
 ---
 
